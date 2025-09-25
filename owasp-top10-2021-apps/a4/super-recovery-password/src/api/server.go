@@ -38,10 +38,16 @@ func main() {
 
 	e.GET("/healthcheck", routes.Healthcheck)
 	e.POST("/userinfo", routes.UserInfo)
-	e.POST("/recovery-request", routes.RecoveryPasswordHandler)
-	e.POST("/recovery-reset", routes.ResetPasswordHandler)
-	e.POST("/register", routes.Register)
 	e.POST("/login", routes.Login)
+	e.POST("/register", routes.RegisterHandler)
+	e.POST("/register/confirm", routes.ConfirmRegisterHandler)
+
+	e.POST("/recovery-request", routes.RecoveryPasswordHandler)
+	e.POST("/reset", routes.ChangePassword)
+
+	
+	
+
 
 	r := e.Group("/reset")
 	config := middleware.JWTConfig{

@@ -6,7 +6,7 @@ import FormInput from "../inputs/FormInput";
 import FormTitle from "../titles/FormTitle";
 import BoxError from "../error/BoxError";
 
-import { ChangeService } from "../../services/requests";
+import { ResetPasswordService } from "../../services/requests";
 
 const ChangePassword = () => {
   let navigate = useNavigate();
@@ -19,7 +19,12 @@ const ChangePassword = () => {
     e.preventDefault();
     try {
       const token = sessionStorage.getItem("recovery_token");
-      const status = await ChangeService(token, { password, repeatPassword });
+      const status = await ResetPasswordService({ 
+          token: token, 
+          newPassword: password, 
+          repeatPassword: repeatPassword 
+      });
+
       if (status.message === "success") {
         sessionStorage.removeItem("recovery_token");
         navigate("/login");

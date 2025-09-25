@@ -2,37 +2,60 @@ package utils
 
 import (
 	"fmt"
-	"gopkg.in/gomail.v2"
 	"os"
+	"strconv"
+
+	"gopkg.in/gomail.v2"
 )
 
-// SendRecoveryEmail envia o e-mail com o token de recuperação
-func SendRecoveryEmail(to, token string) error {
-	m := gomail.NewMessage()
-
-	from := os.Getenv("SMTP_EMAIL")
+func sendEmail(to, subject, htmlBody string) error {
 	pass := os.Getenv("SMTP_PASSWORD")
-	host := os.Getenv("SMTP_HOST") // ex: smtp.gmail.com
-	port := 587                    // geralmente 587, pode mudar
+	host := os.Getenv("SMTP_HOST")
+	portStr := os.Getenv("SMTP_PORT")
+	user := os.Getenv("SMTP_USER")
+	from := "no-reply@seusite.com" //os.Getenv("SMTP_FROM") // agora configurável via .env
 
-	recoveryLink := fmt.Sprintf("http://localhost:8080/reset?token=%s", token)
-
-	m.SetHeader("From", from)
-	m.SetHeader("To", to)
-	m.SetHeader("Subject", "Recuperação de Senha")
-	m.SetBody("text/html", fmt.Sprintf(`
-		<p>Olá,</p>
-		<p>Você solicitou a recuperação de senha.</p>
-		<p>Clique no link abaixo para redefinir sua senha:</p>
-		<p><a href="%s">%s</a></p>
-	`, recoveryLink, recoveryLink))
-
-	d := gomail.NewDialer(host, port, from, pass)
-
-	err := d.DialAndSend(m)
+	port, err := strconv.Atoi(portStr)
 	if err != nil {
-		return err
+		return fmt.Errorf("erro ao converter porta SMTP: %v", err)
 	}
 
-	return nil
+	m := gomail.NewMessage()
+	m.SetHeader("From", from)
+	m.SetHeader("To", to)
+	m.SetHeader("Subject", subject)
+	m.SetBody("text/html", htmlBody)
+
+	d := gomail.NewDialer(host, port, user, pass)
+	return d.DialAndSend(m)
+}
+
+func SendVerificationEmail(toEmail, token string) error {
+
+	subject := "Confirmation Code"
+	body := fmt.Sprintf(`
+        <p>Hello,</p>
+        <p>Here's your confirmation code:</p>
+        <p><%s</a></p>
+        <p>If you didnd't requequest this email, you can safely ignore it!.</p>
+    `, token)
+
+	return sendEmail(toEmail, subject, body)
+}
+
+func SendRecoveryEmail(toEmail, token string) error {
+
+	recoveryLink := fmt.Sprintf("http://localhost:40001/reset?token=%s", token)
+
+	subject := "Reset password"
+	body := fmt.Sprintf(`
+		<p>Hello,</p>
+		<p>Please click this link to reset your password:</p>
+		<p>
+			<a href="%s" style="display:inline-block;padding:10px 20px;background-color:#007bff;color:#fff;text-decoration:none;border-radius:5px;">Reset Password</a>
+		</p>
+		<p>If you didn't request this email, you can safely ignore it.</p>
+	`, recoveryLink)
+
+	return sendEmail(toEmail, subject, body)
 }

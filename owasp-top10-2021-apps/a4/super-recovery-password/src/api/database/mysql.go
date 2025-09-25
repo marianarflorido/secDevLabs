@@ -32,6 +32,80 @@ func OpenDatabaseConnection() (*sql.DB, error) {
 	return db, nil
 }
 
+func UserOrEmailExists(login, email string) (bool, error) {
+	db, err := OpenDatabaseConnection()
+	if err != nil {
+		return true, err // Retorna true para evitar criação acidental
+	}
+	defer db.Close()
+
+	var exists bool
+	query := "SELECT EXISTS(SELECT 1 FROM Users WHERE Login = ? OR Email = ?)"
+	err = db.QueryRow(query, login, email).Scan(&exists)
+	if err != nil {
+		return true, err
+	}
+
+	return exists, nil
+}
+
+func CreateUnverifiedUser(login, email, hashedPassword, token string) error {
+	db, err := OpenDatabaseConnection()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	// O token já foi gerado e enviado, apenas o inserimos no banco.
+	query := `
+        INSERT INTO Users (Login, Password, Email, ConfirmationToken, Status) 
+        VALUES (?, ?, ?, ?, 'pending')
+    `
+	_, err = db.Exec(query, login, hashedPassword, email, token)
+	if err != nil {
+		return fmt.Errorf("could not insert user: %v", err)
+	}
+
+	// Agora a função só retorna um erro, não mais o token.
+	return nil
+}
+
+//Cria um usuario não verificado no banco porem se o usuario não for verificado o que acontece ? Quando fazer o login exibir que o usuario
+//necessita fazer a verificaçào para ativar a conta ?
+//Ou
+// O token vai ter validade se não confirmar em x minutos a conta não vai se criada?
+
+func ActivateUserWithToken(login, token string) error {
+	db, err := OpenDatabaseConnection()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	// Procura o usuário com o token e status pendente
+	query := `
+        UPDATE Users 
+        SET Status = 'active', ConfirmationToken = NULL 
+        WHERE Login = ? AND ConfirmationToken = ? AND Status = 'pending'
+    `
+	result, err := db.Exec(query, login, token)
+	if err != nil {
+		return err
+	}
+
+	// Verifica se alguma linha foi de fato alterada
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if rowsAffected == 0 {
+		return errors.New("invalid token or user already verified")
+	}
+
+	return nil
+}
+
 func ChangePassword(login string, password string, repeatPassword string) error {
 	db, err := OpenDatabaseConnection()
 	if err != nil {
@@ -40,8 +114,11 @@ func ChangePassword(login string, password string, repeatPassword string) error 
 	defer db.Close()
 
 	userExists, err := CheckUserExists(login)
-	if !userExists {
+	if err != nil {
 		return err
+	}
+	if !userExists {
+		return errors.New("user does not exist")
 	}
 
 	passwordHashed, err := utils.HashPassword(password)
@@ -66,6 +143,9 @@ func GenerateRecoveryToken(login string) (string, error) {
 
 	// Garante que usuário existe
 	userExists, err := CheckUserExists(login)
+	if err != nil {
+		return "", fmt.Errorf("erro ao verificar usuário: %w", err)
+	}
 	if !userExists {
 		return "", errors.New("usuário não encontrado")
 	}
@@ -172,33 +252,26 @@ func LoginUser(login string, password string) (bool, error) {
 	}
 	defer db.Close()
 
-	userExists, err := CheckUserExists(login)
-	if !userExists {
-		return false, err
-	}
+	// MODIFICADO: Adiciona a verificação de status no login
+	row := db.QueryRow("SELECT Password FROM Users WHERE Login = ? AND Status = 'active'", login)
 
-	result, err := db.Query("SELECT ID, Login, Password FROM Users WHERE Login = ?", login)
+	var hashedPassword string
+	err = row.Scan(&hashedPassword)
 	if err != nil {
-		return false, err
-	}
-	defer result.Close()
-
-	loginUser := types.UserLogin{}
-
-	for result.Next() {
-		err := result.Scan(&loginUser.ID, &loginUser.Login, &loginUser.Password)
-		if err != nil {
-			return false, err
+		if err == sql.ErrNoRows {
+			return false, errors.New("user not found or not active")
 		}
+		return false, err
 	}
 
-	err = CheckUserPassword(password, loginUser.Password)
+	err = CheckUserPassword(password, hashedPassword)
 	if err != nil {
-		return false, err
+		return false, err // Senha incorreta
 	}
 
 	return true, nil
 }
+
 func UserEmail(login string) (types.RecoveryEmail, error) {
 	db, err := OpenDatabaseConnection()
 	if err != nil {
@@ -273,8 +346,13 @@ func CheckUserPassword(password string, hashedPassword string) error {
 	return nil
 }
 
+// mysql.go
+
+// initUsers popula o banco de dados com usuários de teste se eles ainda não existirem.
+// Define o status deles como 'active' por padrão.
 func initUsers(db *sql.DB) error {
-	users := [9]string{
+	// Lista de usuários para criar
+	users := []string{
 		"admin",
 		"thiago",
 		"teste",
@@ -285,49 +363,62 @@ func initUsers(db *sql.DB) error {
 		"junior",
 		"maria",
 	}
+
+	// Prepara a query uma vez para ser usada no loop
+	// Usamos INSERT IGNORE para não dar erro caso o usuário já exista (baseado nas chaves UNIQUE Login/Email)
+	stmt, err := db.Prepare("INSERT IGNORE INTO Users (Login, Password, Email, Status) VALUES (?, ?, ?, 'active')")
+	if err != nil {
+		return fmt.Errorf("failed to prepare statement for initUsers: %w", err)
+	}
+	defer stmt.Close()
+
+	fmt.Println("[*] Seeding initial users...")
 	for _, u := range users {
+		// A senha será o próprio nome de usuário (ex: user 'admin', pass 'admin')
 		hashPassword, err := utils.HashPassword(u)
-		_, err = db.Query("INSERT INTO Users (Login, Password) VALUES (?, ?)", u, hashPassword)
 		if err != nil {
-			return err
+			fmt.Printf("Error hashing password for user %s: %v\n", u, err)
+			continue // Pula para o próximo usuário em caso de erro
+		}
+
+		// Cria um e-mail de exemplo para cada usuário
+		email := fmt.Sprintf("%s@example.com", u)
+
+		// Executa a inserção
+		_, err = stmt.Exec(u, string(hashPassword), email)
+		if err != nil {
+			fmt.Printf("Error inserting user %s: %v\n", u, err)
+			// Continua tentando inserir os outros usuários
 		}
 	}
+	fmt.Println("[*] User seeding complete.")
 	return nil
 }
 
 func InitDatabase() error {
-
 	dbConn, err := OpenDatabaseConnection()
 	if err != nil {
-		errOpenDBConnection := fmt.Sprintf("OpenDBConnection error: %s", err)
-		return errors.New(errOpenDBConnection)
+		return fmt.Errorf("OpenDBConnection error: %w", err)
 	}
 
 	defer dbConn.Close()
 
-	_, err = dbConn.Query("SELECT * FROM Users")
+	// MODIFICADO: Atualiza a estrutura da tabela Users
+	queryCreate := `
+    CREATE TABLE IF NOT EXISTS Users (
+        ID INT NOT NULL AUTO_INCREMENT, 
+        Login VARCHAR(20) UNIQUE, 
+        Password VARCHAR(80), 
+        Email VARCHAR(80) UNIQUE,
+        RecoveryToken VARCHAR(200),
+        ConfirmationToken VARCHAR(200),
+        Status VARCHAR(20) DEFAULT 'pending',
+        PRIMARY KEY (ID)
+    );`
 
+	_, err = dbConn.Exec(queryCreate)
 	if err != nil {
-		queryCreate := fmt.Sprint(`
-		CREATE TABLE Users (
-			ID int NOT NULL AUTO_INCREMENT, 
-			Login varchar(20), 
-			Password varchar(80), 
-			Email varchar(80),
-			RecoveryToken varchar(200),
-			PRIMARY KEY (ID)
-		);`)
-		_, err = dbConn.Exec(queryCreate)
-	}
-
-	if err != nil {
-		errInitDB := fmt.Sprintf("InitDatabase error: %s", err)
-		return errors.New(errInitDB)
-	}
-
-	err = initUsers(dbConn)
-	if err != nil {
-		return err
+		return fmt.Errorf("InitDatabase (create table) error: %w", err)
 	}
 
 	return nil

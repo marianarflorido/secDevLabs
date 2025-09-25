@@ -1,17 +1,15 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+// FormRegister.jsx
 
+import React, { useState } from "react";
 import FormTitle from "../titles/FormTitle";
 import FormInput from "../inputs/FormInput";
 import FormButton from "../buttons/FormButton";
-
 import BoxError from "../error/BoxError";
-
-import { RegisterService } from "../../services/requests";
+import FormRegisterEmail from "./FormRegisterEmail";
+// Importe o novo serviço
+import { SendRegistrationRequest } from "../../services/requests";
 
 const FormRegister = () => {
-
-  const navigate = useNavigate();
   const [state, setState] = useState("register");
   const [login, setLogin] = useState("");
   const [email, setEmail] = useState("");
@@ -20,11 +18,10 @@ const FormRegister = () => {
   const [registerStatus, setRegisterStatus] = useState(true);
   const [message, setMessage] = useState("");
 
-  const handleSubmit = async (e) => {
+  const nextStep = async (e) => {
     e.preventDefault();
-
-    setMessage("");
     setRegisterStatus(true);
+    setMessage("");
 
     if (!login || !email || !password || !repeatPassword) {
       setMessage("All fields are required.");
@@ -39,54 +36,55 @@ const FormRegister = () => {
     }
 
     try {
-      const register = await RegisterService({
-        login,
-        password,
-        email,
-      }); 
-      if (register.message === "success") {
-          navigate("/login", { msg: "User registered successfully!" });
+      // Chama a API para verificar o usuário e enviar o token
+      const response = await SendRegistrationRequest({ login, email, password });
+
+      if (response.message === "Confirmation token sent to your email") {
+        // Se deu tudo certo, avança para a próxima etapa
+        setState("confirmEmail"); // Nome de estado mais claro
       } else {
-          setMessage(
-            "User or email already exists or a problem has occurred. Try again!"
-          );
-          setRegisterStatus(false);
-          setState("register");
+        // Se o usuário já existe ou outro erro ocorreu
+        setMessage(response.message || "An error occurred.");
+        setRegisterStatus(false);
       }
-    } catch (err) {}
+    } catch (error) {
+      setMessage("Failed to connect to the server.");
+      setRegisterStatus(false);
+    }
   };
-      
+
   return (
-    <form method="POST" onSubmit={handleSubmit}>
-      <FormTitle title="Register" />
-      {message && <BoxError message={message} />}
-      
-      <FormInput 
-        placeholder="login" 
-        type="text" 
-        value={login} 
-        setValue={setLogin} 
-      />
-      <FormInput 
-        placeholder="email" 
-        type="email" 
-        value={email}
-        setValue={setEmail} 
-      />
-      <FormInput
-        placeholder="password"
-        type="password"
-        value={password}
-        setValue={setPassword}
-      />
-      <FormInput
-        placeholder="repeat password"
-        type="password"
-        value={repeatPassword}
-        setValue={setRepeatPassword}
-      />
-      <FormButton type="submit" text="Register" />
-    </form>
+    <div>
+      {state === "register" ? (
+        <form method="POST" onSubmit={nextStep}>
+          <FormTitle title="Register" />
+
+          {!registerStatus && message && <BoxError message={message} />}
+
+          <FormInput placeholder="login" type="text" setValue={setLogin} />
+          <FormInput placeholder="email" type="email" setValue={setEmail} />
+          <FormInput
+            placeholder="password"
+            type="password"
+            setValue={setPassword}
+          />
+          <FormInput
+            placeholder="repeat password"
+            type="password"
+            setValue={setRepeatPassword}
+          />
+
+          <FormButton type="submit" text="Next" />
+        </form>
+      ) : (
+        <FormRegisterEmail
+          login={login} // Passa o login para a próxima etapa
+          setMessage={setMessage}
+          setRegisterStatus={setRegisterStatus}
+          setState={setState}
+        />
+      )}
+    </div>
   );
 };
 

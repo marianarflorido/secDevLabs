@@ -25,7 +25,7 @@ services:
         build:
             context: ../
             dockerfile: deployments/api.Dockerfile
-        ports:
+        ports: 
             - "3000:3000"
         environment:
             JWT_SECRET: secret-key
@@ -35,9 +35,12 @@ services:
             MYSQL_USER: user
             MYSQL_PASSWORD: pass
             MYSQL_PORT: 3306
-            SMTP_EMAIL: abf51593aa337f
+            SMTP_USER: abf51593aa337f
             SMTP_PASSWORD: f84a2bd209e4b5
             SMTP_HOST: sandbox.smtp.mailtrap.io
+            SMTP_PORT: 587
+
+            
         command: "go run server.go"
         depends_on:
             - db
@@ -56,9 +59,6 @@ services:
             MYSQL_USER: user
             MYSQL_PASSWORD: pass
             MYSQL_PORT: 3306
-            SMTP_EMAIL: abf51593aa337f
-            SMTP_PASSWORD: f84a2bd209e4b5
-            SMTP_HOST: sandbox.smtp.mailtrap.io
         volumes:
             - storage-a4-database:/var/lib/mysql
             - ../db:/docker-entrypoint-initdb.d
