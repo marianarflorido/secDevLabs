@@ -35,47 +35,8 @@ export async function LoginService(data) {
   });
 }
 
-// NOVO: Este serviço inicia o registro e dispara o envio do e-mail.
-export async function SendRegistrationRequest(data) {
-  // O 'data' deve conter { login, email, password }
-  const url = `${process.env.REACT_APP_API_ENDPOINT}/register`;
-  return fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(data),
-  }).then((res) => res.json());
-}
-
-
-// Este serviço agora é usado para confirmar o registro com o token.
-export async function ConfirmRegisterService(data) {
-  // O 'data' deve conter { login, token }
-  const url = `${process.env.REACT_APP_API_ENDPOINT}/register/confirm`;
-  return fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(data),
-  }).then((res) => res.json());
-}
-
 export async function RegisterService(data) {
   const url = `${process.env.REACT_APP_API_ENDPOINT}/register`;
-  return fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(data),
-  }).then((res) => res.json());
-}
-
-export async function RecoveryRequestService(data) {
-  // 'data' deve conter { login }
-  const url = `${process.env.REACT_APP_API_ENDPOINT}/recovery-request`;
   return fetch(url, {
     method: "POST",
     headers: {
@@ -98,13 +59,13 @@ export async function ResetService(data) {
     .then((response) => response.token);
 }
 
-export async function ResetPasswordService(data) {
+export async function ChangeService(token, data) {
   const url = `${process.env.REACT_APP_API_ENDPOINT}/reset`;
   return fetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      //Authorization: "Bearer " + token,
+      Authorization: "Bearer " + token,
     },
     body: JSON.stringify(data),
   })

@@ -1,12 +1,10 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-from flask import Flask, request, make_response, render_template, redirect, Markup
+from flask import Flask, request, make_response, render_template, redirect
 from model.password import Password
 from model.db import DataBase
-import base64
+import datetime
 import os
-import json
-import hashlib
 import uuid
 from functools import wraps
 import jwt
@@ -18,80 +16,46 @@ database = DataBase(os.environ.get('A2_DATABASE_HOST'),
                     os.environ.get('A2_DATABASE_PASSWORD'),
                     os.environ.get('A2_DATABASE_NAME'))
 
-#secret = os.environ.get('SECRET_KEY')
-app.config['secret'] = "secret_key"
 
 def login_admin_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         cookie = request.cookies.get("sessionId", "")
         if not cookie:
-            return "Cookie inválido!"
-        try: 
-            data = jwt.decode(cookie, app.config['secret'], algorithm="HS256")
+            return "Invalid cookie!"
+        try:
+            data = jwt.decode(cookie, os.environ.get('A2_SECRET'), algorithms=["HS256"])
         
         except jwt.ExpiredSignatureError:
             return redirect("/login")
         
         except jwt.InvalidTokenError:
-            return "Token inválido!"
-
-
-        if (len(data) != 3): 
-            return "Sessão inválido!"
+            return "Invalid token!"
         
-        if not data.get('permissão'):
+        if data.get('permissao') != 1:
             return "You don't have permission to access this route. You are not an admin. \n"
 
-        #cookie = base64.b64decode(cookie).decode("utf-8")
-        #cookie_separado = cookie.split('.')
-        #if(len(cookie_separado) != 2):
-        #    return "Invalid cookie!"
-        #hash_cookie = hashlib.sha256(cookie_separado[0].encode('utf-8')).hexdigest()
-        #if (hash_cookie != cookie_separado[1]):
-        #    return redirect("/login")
-        #j = json.loads(cookie_separado[0])
-        #if j.get("permissao") != 1:
-        #    return "You don't have permission to access this route. You are not an admin. \n"
+        
         return f(*args, **kwargs)
     return decorated_function
-
 
 def login_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         cookie = request.cookies.get("sessionId", "")
-
         if not cookie:
-            return "Cookie inválido!"
-        try: 
-            data = jwt.decode(cookie, app.config['secret'], algorithm="HS256")
+            return "Invalid cookie!"
+        try:
+            data = jwt.decode(cookie, os.environ.get('A2_SECRET'), algorithms=["HS256"])
         
         except jwt.ExpiredSignatureError:
-            return "Cookie inválido!"
+            return redirect("/login")
         
         except jwt.InvalidTokenError:
-            return "Token inválido!"
-
-
-        if (len(data) != 3): 
-            return "Sessão inválido!"
-        
-        if not data.get('permissão'):
-            return "You don't have permission to access this route. You are not an admin. \n"
-
-        #cookie = base64.b64decode(cookie).decode("utf-8")
-        #cookie_separado = cookie.split('.')
-        #if(len(cookie_separado) != 2):
-        #    return "Invalid cookie! \n"
-        #hash_cookie = hashlib.sha256(cookie_separado[0].encode('utf-8')).hexdigest()
-        #if (hash_cookie != cookie_separado[1]):
-        #    return redirect("/login")
-        
+            return "Invalid token!"
         
         return f(*args, **kwargs)
     return decorated_function
-
 
 @app.route("/", methods=['GET'])
 def home():
@@ -143,17 +107,22 @@ def login():
         password = Password(form_password, form_username, result[2])
         if not password.validate_password(result[0]):
             return "Login failed! \n"
+        
+        cookie_dic = {
+            "permissao": result[1], 
+            "username": form_username,
+            "exp": datetime.datetime.utcnow() + datetime.timedelta(hours=1)
+        }
 
-        
-        cookie_dic = {"permissao": result[1], "username": form_username}
-        token = jwt.encode(cookie_dic, app.config['secret'], algorithm="HS256")
-        #cookie = json.dumps(cookie_dic)
-        #hash_cookie = hashlib.sha256(cookie.encode('utf-8')).hexdigest()
-        #cookie_done = '.'.join([cookie,hash_cookie])
-        #cookie_done = base64.b64encode(str(cookie_done).encode("utf-8"))
-        
+        token = jwt.encode(cookie_dic, os.environ.get('A2_SECRET'), algorithm="HS256")
         resp = make_response("Logged in!")
-        resp.set_cookie("sessionId", token)
+        resp.set_cookie(
+            "sessionId",
+            token,
+            httponly=True,
+            secure=True,
+            samesite='Strict'
+        )
         return resp
 
 

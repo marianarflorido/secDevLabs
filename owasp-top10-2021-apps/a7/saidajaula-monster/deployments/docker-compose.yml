@@ -10,8 +10,8 @@ services:
       A2_DATABASE_PASSWORD: pass
       A2_DATABASE_HOST: db
       A2_DATABASE_NAME: A2
-      SECRET_KEY: tR6fjJ47RfHg/hwPljBTvvdGg2/swqCmZkEybBVn
-      
+      A2_SECRET: dbb0c41f90c17c051641714f1da9dbbaf46aab3aa63f5ccd3f7d3b80d9dcc2ee
+
     links:
       - db:db
     depends_on:

@@ -1,66 +1,69 @@
 import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
+
 import FormButton from "../buttons/FormButton";
 import FormInput from "../inputs/FormInput";
 import FormTitle from "../titles/FormTitle";
 import BoxError from "../error/BoxError";
 
-// Importe o novo serviço
-import { RecoveryRequestService } from "../../services/requests";
+import { QuestionsService, ResetService } from "../../services/requests";
 
 const FormRecovery = () => {
+  let navigate = useNavigate();
+  
+  const [questions, setQuestions] = useState([]);
   const [login, setLogin] = useState("");
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [firstAnswer, setFirstAnswer] = useState("");
+  const [secondAnswer, setSecondAnswer] = useState("");
+  const [message, setMessage] = useState("success")
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
-    setMessage("");
-
-    if (!login) {
-      setError("Login is required.");
-      return;
-    }
-
     try {
-      const response = await RecoveryRequestService({ login });
-      
-      if (response.message === "E-mail de recuperação enviado. Verifique sua caixa de entrada.") {
-        setMessage(response.message);
-        setIsSubmitted(true); // Trava o formulário após o envio bem-sucedido
+      const response = await QuestionsService({ login }, setQuestions);
+      setMessage(response.message)
+    } catch (err) {}
+  };
+
+  const handleAnswers = async (e) => {
+    e.preventDefault();
+    try {
+      const token = await ResetService({ login, firstAnswer, secondAnswer });
+      if (token !== undefined) {
+        setMessage("success")
+        sessionStorage.setItem("recovery_token", token);
+        navigate("/password");
       } else {
-        setError(response.message || "An unknown error occurred.");
+        setQuestions([])
+        setMessage("Incorrect answers! Try again.")
       }
-    } catch (err) {
-      setError("Failed to connect to the server. Please try again later.");
-    }
+    } catch (err) {}
   };
 
   return (
-    <form method="POST" onSubmit={handleSubmit}>
-      <FormTitle title="Password Recovery" />
-      
-      {error && <BoxError message={error} />}
-      {message && <div style={{ color: "green", marginBottom: "10px", textAlign: "center" }}>{message}</div>} 
-
-      <p style={{ textAlign: 'center', margin: '10px 0', color: '#666' }}>
-        Enter your login, and we will send a recovery link to your registered email address.
-      </p>
-
-      <FormInput 
-        placeholder="login" 
-        type="text" 
-        setValue={setLogin} 
-        disabled={isSubmitted}
-      />
-
-      <FormButton 
-        type="submit" 
-        text={isSubmitted ? "Email Sent" : "Send Recovery Email"} 
-        disabled={isSubmitted}
-      />
-    </form>
+    <>
+      {questions.length === 0 ? (
+        <form method="POST" onSubmit={handleSubmit}>
+          <FormTitle title="Recovery" />
+          {message !== "success" && message !== "" ? <BoxError message={message}/> : (<></>)}
+          <FormInput placeholder="login" type="text" setValue={setLogin} />
+          <FormButton type="submit" text="Next" />
+        </form>
+      ) : (
+        <form method="POST" onSubmit={handleAnswers}>
+          <FormTitle title="Recovery" />
+          {
+            <>
+              <FormInput placeholder={questions[0]} tag="disabled" />
+              <FormInput placeholder={"first answer"} setValue={setFirstAnswer} value={firstAnswer} />
+              <FormInput placeholder={questions[1]} tag="disabled" />
+              <FormInput placeholder={"second answer"} setValue={setSecondAnswer} value={secondAnswer} />
+            </>
+          }
+          <FormButton type="submit" text="Recovery" />
+        </form>
+      )}
+    </>
   );
 };
 

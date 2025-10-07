@@ -15,7 +15,7 @@ func UserInfo(c echo.Context) (err error) {
 		return
 	}
 	u.Login = strings.ToLower(u.Login)
-	userEmail, err := database.UserEmail(u.Login)
+	userQuestions, err := database.UserQuestions(u.Login)
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, echo.Map{
 			"message": "invalid login",
@@ -23,7 +23,8 @@ func UserInfo(c echo.Context) (err error) {
 	}
 
 	return c.JSON(http.StatusOK, echo.Map{
-		"login":          userEmail.Login,
-		"email":  userEmail.Email,
+		"login":          userQuestions.Login,
+		"firstQuestion":  userQuestions.FirstQuestion,
+		"secondQuestion": userQuestions.SecondQuestion,
 	})
 }

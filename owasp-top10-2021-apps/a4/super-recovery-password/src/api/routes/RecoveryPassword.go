@@ -2,44 +2,44 @@ package routes
 
 import (
 	"api/database"
-	"api/utils"
+	"api/services"
+	"api/types"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/labstack/echo"
 )
 
-// RecoveryPasswordHandler substitui perguntas de segurança por token via e-mail
-func RecoveryPasswordHandler(c echo.Context) error {
-	type Request struct {
-		Login string `json:"login" form:"login" query:"login"`
+func RecoveryPassword(c echo.Context) (err error) {
+	u := new(types.RecoveryPasswordAnswers)
+	if err = c.Bind(u); err != nil {
+		return
+	}
+	u.Login = strings.ToLower(u.Login)
+	recoveryPasswordAnswers := types.RecoveryPasswordAnswers{
+		Login:        u.Login,
+		FirstAnswer:  u.FirstAnswer,
+		SecondAnswer: u.SecondAnswer,
 	}
 
-	req := new(Request)
-	if err := c.Bind(req); err != nil {
-		return c.JSON(http.StatusBadRequest, echo.Map{"message": "Parâmetros inválidos"})
-	}
-
-	req.Login = strings.ToLower(req.Login)
-
-	// 1️⃣ Pega e-mail do usuário
-	user, err := database.UserEmail(req.Login)
+	answers, err := database.RecoveryPassword(recoveryPasswordAnswers.Login, recoveryPasswordAnswers.FirstAnswer, recoveryPasswordAnswers.SecondAnswer)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, echo.Map{"message": "Usuário não encontrado"})
+		return c.JSON(http.StatusConflict, echo.Map{"message": "incorrect answers!"})
 	}
 
-	// 2️⃣ Gera token e salva no banco
-	token, err := database.GenerateRecoveryToken(user.Login)
+	if answers.FirstAnswer != recoveryPasswordAnswers.FirstAnswer || answers.SecondAnswer != recoveryPasswordAnswers.SecondAnswer {
+		return c.JSON(http.StatusConflict, echo.Map{"message": "incorrect answers!"})
+	}
+
+	token, err := services.GenerateJwt(recoveryPasswordAnswers.Login, true)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, echo.Map{"message": "Erro ao gerar token"})
+		return c.JSON(http.StatusUnauthorized, echo.Map{
+			"token": "Error to generate token.",
+		})
 	}
-
-	// 3️⃣ Envia e-mail de recuperação
-	if err := utils.SendRecoveryEmail(user.Email, token); err != nil {
-		return c.JSON(http.StatusInternalServerError, echo.Map{"message": "Erro ao enviar e-mail"})
-	}
-
+	fmt.Println(token)
 	return c.JSON(http.StatusOK, echo.Map{
-		"message": "E-mail de recuperação enviado. Verifique sua caixa de entrada.",
+		"token": token,
 	})
 }

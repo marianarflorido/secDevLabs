@@ -80,6 +80,7 @@ An attacker may abuse these flaws by generating a malicious HTML/JS code and sen
 />
 ```
 
+
 This code redirect all users to another page, in this case is to **/play/@mr.robot** route.
 
 When the message is loaded by the victim, the browser will read it and try to load the image, however, the path is invalid. Subsequently, the JavaScript function `window.location.href` will be executed.
