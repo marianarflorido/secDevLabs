@@ -8,11 +8,40 @@ import (
 
 	jwt "github.com/dgrijalva/jwt-go"
 	db "github.com/globocom/secDevLabs/owasp-top10-2021-apps/a2/snake-pro/app/db/mongo"
-	"github.com/globocom/secDevLabs/owasp-top10-2021-apps/a2/snake-pro/app/pass"
 	"github.com/globocom/secDevLabs/owasp-top10-2021-apps/a2/snake-pro/app/types"
 	"github.com/google/uuid"
 	"github.com/labstack/echo"
+	"github.com/labstack/gommon/log"
+	"golang.org/x/crypto/bcrypt"
 )
+
+
+func HashPassword(password string) (string, error) {
+	pass := []byte(password)
+
+	hashedPassword, err := bcrypt.GenerateFromPassword(pass, bcrypt.DefaultCost)
+	if err != nil {
+		msg := fmt.Sprintf("Error: %s", err)
+		log.Error(msg)
+		return "", err
+	}
+
+	hashedPasswordstr := string(hashedPassword)
+	return hashedPasswordstr, nil
+}
+
+func ComparePassword(password string, hashedPass []byte) error {
+	pass := []byte(password)
+
+	err := bcrypt.CompareHashAndPassword(hashedPass, pass)
+	if err != nil {
+		msg := fmt.Sprintf("Error: %s", err)
+		log.Error(msg)
+		return err
+	}
+
+	return nil
+}
 
 // HealthCheck is the heath check function.
 func HealthCheck(c echo.Context) error {
@@ -54,9 +83,10 @@ func Register(c echo.Context) error {
 	if userData.Password != userData.RepeatPassword {
 		return c.JSON(http.StatusBadRequest, map[string]string{"result": "error", "details": "Passwords do not match."})
 	}
-
+	
 	newGUID1 := uuid.Must(uuid.NewRandom())
 	userData.UserID = newGUID1.String()
+	userData.Password, _ = HashPassword(userData.Password)
 	userData.HighestScore = 0
 
 	err = db.RegisterUser(userData)
@@ -86,8 +116,8 @@ func Login(c echo.Context) error {
 		return c.JSON(http.StatusForbidden, map[string]string{"result": "error", "details": "Error login."})
 	}
 
-	validPass := pass.CheckPass(userDataResult.Password, loginAttempt.Password)
-	if !validPass {
+	err = bcrypt.CompareHashAndPassword([]byte(userDataResult.Password), []byte(loginAttempt.Password))
+	if err != nil {
 		// wrong password
 		return c.JSON(http.StatusForbidden, map[string]string{"result": "error", "details": "Error login."})
 	}
@@ -112,6 +142,5 @@ func Login(c echo.Context) error {
 	}
 	c.Response().Header().Set("Content-type", "text/html")
 	messageLogon := fmt.Sprintf("Hello, %s! Welcome to SnakePro", userDataResult.Username)
-	// err = c.Redirect(http.StatusFound, "http://www.localhost:10003/game/ranking")
 	return c.String(http.StatusOK, messageLogon)
 }

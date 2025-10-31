@@ -10,6 +10,7 @@ import (
 	"gopkg.in/mgo.v2/bson"
 )
 
+
 // Collections names used in MongoDB.
 var (
 	UserCollection = "users"
