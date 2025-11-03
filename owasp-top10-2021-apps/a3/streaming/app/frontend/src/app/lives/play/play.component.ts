@@ -4,12 +4,12 @@ import { ActivatedRoute, Params, Router } from '@angular/router';
 import { UserUtil } from 'src/app/user/user-utils';
 import { LiveService } from '../lives.service';
 import { Message } from '../message';
-
 @Component({
   selector: 'app-play',
   templateUrl: './play.component.html',
   styleUrls: ['./play.component.css']
 })
+
 export class PlayComponent implements OnInit {
 
   #selectedLive;
@@ -120,7 +120,7 @@ export class PlayComponent implements OnInit {
 
     newMessageBox.appendChild(labelUserMessage);
 
-    contentMessage.innerHTML = message.content;
+    contentMessage.textContent = message.content;
     newMessageBox.appendChild(contentMessage);
 
     return newMessageBox;
